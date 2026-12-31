@@ -27,8 +27,45 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.2.0';
+const BOT_VERSION = '1.3.0';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
+
+// Built-in GitHub auto-updater (uses X Systems Hosting ACCESS_TOKEN env var — never prints secrets)
+async function checkSelfUpdate() {
+  const ghToken = (process.env.ACCESS_TOKEN || process.env.GITHUB_TOKEN || '').trim();
+  if (!ghToken || ghToken === '0') return false;
+  try {
+    const headers = {
+      Authorization: `Bearer ${ghToken}`,
+      Accept: 'application/vnd.github.raw+json',
+      'User-Agent': 'KushuClientBot-AutoUpdate',
+    };
+    let updated = false;
+    for (const file of ['config.json', 'index.js']) {
+      const url = `https://api.github.com/repos/Krylo-60/kushu-client-bot/contents/${file}?ref=main`;
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+      if (!res.ok) continue;
+      const remoteText = await res.text();
+      if (!remoteText || remoteText.length < 20) continue;
+      const localText = fs.existsSync(`./${file}`) ? fs.readFileSync(`./${file}`, 'utf8') : '';
+      const remoteNorm = remoteText.replace(/\r\n/g, '\n');
+      const localNorm = localText.replace(/\r\n/g, '\n');
+      if (remoteNorm !== localNorm) {
+        fs.writeFileSync(`./${file}`, remoteNorm, 'utf8');
+        console.log(`[AutoUpdate] Updated ${file} from GitHub!`);
+        updated = true;
+      }
+    }
+    if (updated) {
+      console.log('[AutoUpdate] Restarting once to load new version...');
+      process.exit(1);
+    }
+    console.log(`[AutoUpdate] Already on latest version (${BOT_VERSION}).`);
+  } catch (err) {
+    console.warn('[AutoUpdate] Skipped:', err.message);
+  }
+  return false;
+}
 
 async function fetchJson(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
@@ -429,6 +466,7 @@ client.on('guildMemberRemove', (m) =>
   sendModLog(m.guild, '📤 Member Left', `**${m.user?.tag || m.id}** left the server.`, 0xef4444)
 );
 
+await checkSelfUpdate();
 client.login(TOKEN).catch((err) => {
   console.error('Login failed:', err.message);
   process.exit(1);
