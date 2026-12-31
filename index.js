@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.3.2';
+const BOT_VERSION = '1.4.0';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -87,6 +87,9 @@ const commands = [
       opt.setName('code').setDescription('6-digit link code from the client').setRequired(true)
     ),
   new SlashCommandBuilder()
+    .setName('cosmetics')
+    .setDescription(`View free ${BRAND} Founding Beta HD capes & badges`),
+  new SlashCommandBuilder()
     .setName('setup-server')
     .setDescription(`Build the starter ${BRAND} Discord server layout (roles & channels)`)
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
@@ -96,16 +99,19 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds],
 });
 
+let presenceIdx = 0;
 async function refreshPresence() {
-  try {
-    const data = await fetchJson(`${config.apiBaseUrl}/users`);
-    const count = Array.isArray(data.users) ? data.users.length : 0;
-    client.user?.setActivity(`${count} ${count === 1 ? 'player' : 'players'} online`, {
-      type: ActivityType.Watching,
-    });
-  } catch {
-    client.user?.setActivity(`${BRAND}`, { type: ActivityType.Playing });
-  }
+  const guild = client.guilds.cache.first();
+  const memberCount = guild?.memberCount || 0;
+  const statuses = [
+    { name: `Kushu Client v${BOT_VERSION}`, type: ActivityType.Playing },
+    { name: `65+ Mods • Free HD Capes`, type: ActivityType.Playing },
+    { name: `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`, type: ActivityType.Watching },
+    { name: `discord.gg/furh3ueV6Y`, type: ActivityType.Watching },
+  ];
+  const pick = statuses[presenceIdx % statuses.length];
+  presenceIdx++;
+  client.user?.setActivity(pick.name, { type: pick.type });
 }
 
 client.once('clientReady', async () => {
@@ -187,6 +193,38 @@ client.on('interactionCreate', async (interaction) => {
         content: `Link code \`${code}\` received! Backend verification will connect right after we turn on the \`/link\` API endpoint.`,
         flags: 64,
       });
+      return;
+    }
+
+    if (interaction.commandName === 'cosmetics') {
+      const embed = new EmbedBuilder()
+        .setColor(COLOR)
+        .setTitle('✨ Kushu Client — Free Founding Beta Cosmetics')
+        .setDescription(
+          'Grab our crisp **1024×512 HD capes** inside the **Kushu Cosmetics** Fabric mod (`v1.1.0`) — **100% free during Beta!**'
+        )
+        .addFields(
+          {
+            name: 'Capes Included',
+            value:
+              '• **Electric Kushu Cape** — `/kushu cape electric`\n' +
+              '• **Midnight Spark Cape** — `/kushu cape midnight`\n' +
+              '• **Obsidian K Cape** — `/kushu cape obsidian`\n' +
+              '• **Default Cape** — `/kushu cape none`',
+            inline: false,
+          },
+          {
+            name: 'Downloads & Store',
+            value:
+              '[26.2 Fabric .jar](https://github.com/Krylo-60/KushuCosmetics/releases/download/v1.1.0/kushucosmetics-1.1.0.26.2.jar) • ' +
+              '[1.21.1 Fabric .jar](https://github.com/Krylo-60/KushuCosmetics/releases/download/v1.0.0/kushucosmetics-1.0.0.1.21.1.jar) • ' +
+              '[Free Store](https://www.krims-code.net/projects/kushu-store)',
+            inline: false,
+          }
+        )
+        .setFooter({ text: `Kushu Client • Bot v${BOT_VERSION}` })
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
       return;
     }
 
