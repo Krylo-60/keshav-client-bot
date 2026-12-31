@@ -388,7 +388,7 @@ client.on('interactionCreate', async (interaction) => {
               },
               {
                 name: '⏱️ What Happens Next',
-                value: 'A staff member will review your application here shortly. Only legit, non-cheat servers & creators are accepted.',
+                value: 'A staff member will review your application here shortly. We partner with active, welcoming Minecraft servers & creators.',
                 inline: false,
               }
             )
