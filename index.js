@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.3.0';
+const BOT_VERSION = '1.3.1';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (uses X Systems Hosting ACCESS_TOKEN env var — never prints secrets)
