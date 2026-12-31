@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.4.0';
+const BOT_VERSION = '1.5.0';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -104,7 +104,7 @@ async function refreshPresence() {
   const guild = client.guilds.cache.first();
   const memberCount = guild?.memberCount || 0;
   const statuses = [
-    { name: `Kushu Client v${BOT_VERSION}`, type: ActivityType.Playing },
+    { name: `Keshav Client v${BOT_VERSION}`, type: ActivityType.Playing },
     { name: `65+ Mods • Free HD Capes`, type: ActivityType.Playing },
     { name: `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`, type: ActivityType.Watching },
     { name: `discord.gg/furh3ueV6Y`, type: ActivityType.Watching },
@@ -199,15 +199,15 @@ client.on('interactionCreate', async (interaction) => {
     if (interaction.commandName === 'cosmetics') {
       const embed = new EmbedBuilder()
         .setColor(COLOR)
-        .setTitle('✨ Kushu Client — Free Founding Beta Cosmetics')
+        .setTitle('✨ Keshav Client — Free Founding Beta Cosmetics')
         .setDescription(
-          'Grab our crisp **1024×512 HD capes** inside the **Kushu Cosmetics** Fabric mod (`v1.1.0`) — **100% free during Beta!**'
+          'Grab our crisp **1024×512 HD capes** inside the **Keshav Cosmetics** Fabric mod (`v1.1.0`) — **100% free during Beta!**'
         )
         .addFields(
           {
             name: 'Capes Included',
             value:
-              '• **Electric Kushu Cape** — `/kushu cape electric`\n' +
+              '• **Electric Keshav Cape** — `/kushu cape electric`\n' +
               '• **Midnight Spark Cape** — `/kushu cape midnight`\n' +
               '• **Obsidian K Cape** — `/kushu cape obsidian`\n' +
               '• **Default Cape** — `/kushu cape none`',
@@ -222,7 +222,7 @@ client.on('interactionCreate', async (interaction) => {
             inline: false,
           }
         )
-        .setFooter({ text: `Kushu Client • Bot v${BOT_VERSION}` })
+        .setFooter({ text: `Keshav Client • Bot v${BOT_VERSION}` })
         .setTimestamp();
       await interaction.reply({ embeds: [embed] });
       return;
@@ -408,7 +408,7 @@ client.on('interactionCreate', async (interaction) => {
       kind === 'partner'
         ? new EmbedBuilder()
             .setColor(COLOR)
-            .setTitle('🤝 Kushu Client — Partner Application Ticket')
+            .setTitle('🤝 Keshav Client — Partner Application Ticket')
             .setDescription(
               `Welcome ${interaction.user}! Thanks for your interest in partnering with **${BRAND}**.\n` +
                 `*Note: Partnerships are **cosmetics-only** (custom cape, badge & partner role) — no cash payouts.*`
@@ -416,12 +416,12 @@ client.on('interactionCreate', async (interaction) => {
             .addFields(
               {
                 name: '🌐 Server Partner Details',
-                value: '```\nServer Name:\nServer IP & Version:\nAverage Players:\nDiscord Invite:\nWhy partner with Kushu?:\n```',
+                value: '```\nServer Name:\nServer IP & Version:\nAverage Players:\nDiscord Invite:\nWhy partner with Keshav?:\n```',
                 inline: false,
               },
               {
                 name: '🎥 Content Partner Details',
-                value: '```\nChannel Link (YT/TikTok/Twitch):\nSubscribers / Followers:\nUpload / Stream Schedule:\nWhy partner with Kushu?:\n```',
+                value: '```\nChannel Link (YT/TikTok/Twitch):\nSubscribers / Followers:\nUpload / Stream Schedule:\nWhy partner with Keshav?:\n```',
                 inline: false,
               },
               {
@@ -434,7 +434,7 @@ client.on('interactionCreate', async (interaction) => {
             .setTimestamp()
         : new EmbedBuilder()
             .setColor(COLOR)
-            .setTitle('🎫 Kushu Client — Support Ticket')
+            .setTitle('🎫 Keshav Client — Support Ticket')
             .setDescription(
               `Hey ${interaction.user}! Our **${BRAND}** staff team is here to help. Please share the details below so we can solve this fast:`
             )
