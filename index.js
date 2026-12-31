@@ -27,22 +27,22 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.3.1';
+const BOT_VERSION = '1.3.2';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
-// Built-in GitHub auto-updater (uses X Systems Hosting ACCESS_TOKEN env var — never prints secrets)
-async function checkSelfUpdate() {
+// Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
+async function checkSelfUpdate(silent = false) {
   const ghToken = (process.env.ACCESS_TOKEN || process.env.GITHUB_TOKEN || '').trim();
-  if (!ghToken || ghToken === '0') return false;
   try {
     const headers = {
-      Authorization: `Bearer ${ghToken}`,
       Accept: 'application/vnd.github.raw+json',
+      'Cache-Control': 'no-cache',
       'User-Agent': 'KushuClientBot-AutoUpdate',
     };
+    if (ghToken && ghToken !== '0') headers.Authorization = `Bearer ${ghToken}`;
     let updated = false;
     for (const file of ['config.json', 'index.js']) {
-      const url = `https://api.github.com/repos/Krylo-60/kushu-client-bot/contents/${file}?ref=main`;
+      const url = `https://api.github.com/repos/Krylo-60/kushu-client-bot/contents/${file}?ref=main&_=${Date.now()}`;
       const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
       const remoteText = await res.text();
@@ -60,9 +60,9 @@ async function checkSelfUpdate() {
       console.log('[AutoUpdate] Restarting once to load new version...');
       process.exit(1);
     }
-    console.log(`[AutoUpdate] Already on latest version (${BOT_VERSION}).`);
+    if (!silent) console.log(`[AutoUpdate] Already on latest version (${BOT_VERSION}).`);
   } catch (err) {
-    console.warn('[AutoUpdate] Skipped:', err.message);
+    if (!silent) console.warn('[AutoUpdate] Skipped:', err.message);
   }
   return false;
 }
@@ -467,6 +467,8 @@ client.on('guildMemberRemove', (m) =>
 );
 
 await checkSelfUpdate();
+// Automatically check GitHub every 5 minutes and self-restart when updated!
+setInterval(() => checkSelfUpdate(true), 5 * 60 * 1000);
 client.login(TOKEN).catch((err) => {
   console.error('Login failed:', err.message);
   process.exit(1);
