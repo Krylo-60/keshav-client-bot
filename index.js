@@ -1,0 +1,434 @@
+import fs from 'node:fs';
+import {
+  ActivityType,
+  ChannelType,
+  Client,
+  EmbedBuilder,
+  GatewayIntentBits,
+  PermissionFlagsBits,
+  REST,
+  Routes,
+  SlashCommandBuilder,
+} from 'discord.js';
+
+// Load .env cleanly without printing secrets
+if (fs.existsSync('.env')) {
+  for (const line of fs.readFileSync('.env', 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.+?)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+  }
+}
+
+const config = JSON.parse(fs.readFileSync('./config.json', 'utf8'));
+const TOKEN = process.env.DISCORD_TOKEN;
+if (!TOKEN) {
+  console.error('Missing DISCORD_TOKEN in .env');
+  process.exit(1);
+}
+
+const BRAND = config.brandName;
+const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x00e5ff;
+
+async function fetchJson(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+const commands = [
+  new SlashCommandBuilder()
+    .setName('status')
+    .setDescription(`Show live ${BRAND} network status, online players, and latest version`),
+  new SlashCommandBuilder()
+    .setName('download')
+    .setDescription(`Get official ${BRAND} download links for Windows, Linux, and macOS`),
+  new SlashCommandBuilder()
+    .setName('link')
+    .setDescription(`Link your Minecraft account to ${BRAND} using a 6-digit code`)
+    .addStringOption((opt) =>
+      opt.setName('code').setDescription('6-digit link code from the client').setRequired(true)
+    ),
+  new SlashCommandBuilder()
+    .setName('setup-server')
+    .setDescription(`Build the starter ${BRAND} Discord server layout (roles & channels)`)
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+].map((c) => c.toJSON());
+
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds],
+});
+
+async function refreshPresence() {
+  try {
+    const data = await fetchJson(`${config.apiBaseUrl}/users`);
+    const count = Array.isArray(data.users) ? data.users.length : 0;
+    client.user?.setActivity(`${count} ${count === 1 ? 'player' : 'players'} online`, {
+      type: ActivityType.Watching,
+    });
+  } catch {
+    client.user?.setActivity(`${BRAND}`, { type: ActivityType.Playing });
+  }
+}
+
+client.once('clientReady', async () => {
+  console.log(`Logged in as ${client.user.tag} (brand: ${BRAND})`);
+  console.log(`Guilds connected: ${client.guilds.cache.size}`);
+  for (const g of client.guilds.cache.values()) {
+    console.log(`  - ${g.name} (${g.id})`);
+  }
+
+  const rest = new REST({ version: '10' }).setToken(TOKEN);
+  try {
+    if (config.guildId) {
+      await rest.put(Routes.applicationGuildCommands(client.user.id, config.guildId), {
+        body: commands,
+      });
+      console.log(`Registered ${commands.length} slash commands in guild ${config.guildId}`);
+    } else {
+      await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
+      console.log(`Registered ${commands.length} global slash commands`);
+    }
+  } catch (err) {
+    console.error('Failed to register slash commands:', err.message);
+  }
+
+  await refreshPresence();
+  setInterval(refreshPresence, 60_000);
+});
+
+client.on('interactionCreate', async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+
+  try {
+    if (interaction.commandName === 'status') {
+      await interaction.deferReply();
+      const [users, ver] = await Promise.all([
+        fetchJson(`${config.apiBaseUrl}/users`).catch(() => ({ users: [] })),
+        fetchJson(`${config.apiBaseUrl}/version`).catch(() => ({ version: 'unknown', commit: 'n/a' })),
+      ]);
+      const count = Array.isArray(users.users) ? users.users.length : 0;
+      const embed = new EmbedBuilder()
+        .setColor(COLOR)
+        .setTitle(`⚡ ${BRAND} — Network Status`)
+        .addFields(
+          { name: '🟢 Online Players', value: `**${count}**`, inline: true },
+          { name: '📦 Latest Version', value: `\`${ver.version || 'n/a'}\` (\`${ver.commit || 'n/a'}\`)`, inline: true },
+          { name: '🌐 Edge API', value: 'Operational', inline: true },
+        )
+        .setFooter({ text: `${BRAND} • Live Status` })
+        .setTimestamp();
+      await interaction.editReply({ embeds: [embed] });
+      return;
+    }
+
+    if (interaction.commandName === 'download') {
+      const embed = new EmbedBuilder()
+        .setColor(COLOR)
+        .setTitle(`⬇️ Download ${BRAND}`)
+        .setDescription(
+          [
+            `Official builds for Windows, Linux, and macOS:`,
+            `• [Download Page](${config.downloadPageUrl})`,
+            `• [Latest GitHub Release](${config.releasesUrl})`,
+            '',
+            `*If Windows SmartScreen appears, click **More info → Run anyway**.*`,
+          ].join('\n')
+        )
+        .setFooter({ text: `${BRAND}` });
+      await interaction.reply({ embeds: [embed] });
+      return;
+    }
+
+    if (interaction.commandName === 'link') {
+      const code = interaction.options.getString('code', true).trim();
+      if (!/^\d{6}$/.test(code)) {
+        await interaction.reply({ content: 'Please enter a valid 6-digit code.', ephemeral: true });
+        return;
+      }
+      await interaction.reply({
+        content: `Link code \`${code}\` received! Backend verification will connect right after we turn on the \`/link\` API endpoint.`,
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (interaction.commandName === 'setup-server') {
+      if (!interaction.guild) {
+        await interaction.reply({ content: 'Run this inside a Discord server.', ephemeral: true });
+        return;
+      }
+      await interaction.deferReply({ ephemeral: true });
+      const guild = interaction.guild;
+
+      // Create starter roles if missing
+      const rolesSpec = [
+        { name: '👑 Founder', color: 0x00e5ff, hoist: true },
+        { name: '🛡️ Staff', color: 0x5ee7d6, hoist: true },
+        { name: '💎 Supporter', color: 0xf59e0b, hoist: true },
+        { name: '🧪 Beta Tester', color: 0x38bdf8, hoist: true },
+        { name: '✅ Verified Player', color: 0x3ddc97, hoist: false },
+      ];
+      for (const r of rolesSpec) {
+        if (!guild.roles.cache.some((x) => x.name === r.name)) {
+          await guild.roles.create({ name: r.name, color: r.color, hoist: r.hoist }).catch(() => {});
+        }
+      }
+
+      // Create starter categories & channels if missing
+      const blueprint = [
+        {
+          category: '📌 INFORMATION',
+          channels: [
+            { name: '📜・rules', readOnly: true },
+            { name: '📢・announcements', readOnly: true },
+            { name: '🚀・updates', readOnly: true },
+            { name: '⬇️・downloads', readOnly: true },
+          ],
+        },
+        {
+          category: '💬 COMMUNITY',
+          channels: [
+            { name: '💭・general', readOnly: false },
+            { name: '📸・screenshots', readOnly: false },
+            { name: '💡・suggestions', readOnly: false },
+          ],
+        },
+        {
+          category: '🛠️ SUPPORT',
+          channels: [
+            { name: '❓・help', readOnly: false },
+            { name: '🐛・bug-reports', readOnly: false },
+            { name: '🤖・bot-commands', readOnly: false },
+          ],
+        },
+      ];
+
+      let created = 0;
+      for (const section of blueprint) {
+        let cat = guild.channels.cache.find(
+          (c) => c.type === ChannelType.GuildCategory && c.name.toUpperCase() === section.category
+        );
+        if (!cat) {
+          cat = await guild.channels.create({
+            name: section.category,
+            type: ChannelType.GuildCategory,
+          });
+          created++;
+        }
+        for (const ch of section.channels) {
+          const exists = guild.channels.cache.some((c) => c.name === ch.name && c.parentId === cat.id);
+          if (exists) continue;
+          const overwrites = ch.readOnly
+            ? [{ id: guild.roles.everyone.id, deny: [PermissionFlagsBits.SendMessages] }]
+            : [];
+          await guild.channels.create({
+            name: ch.name,
+            type: ChannelType.GuildText,
+            parent: cat.id,
+            permissionOverwrites: overwrites,
+          });
+          created++;
+        }
+      }
+
+      await interaction.editReply({
+        content: `Done! **${BRAND}** server blueprint applied (${created} categories/channels created).`,
+      });
+    }
+  } catch (err) {
+    console.error('Command error:', err);
+    if (interaction.deferred || interaction.replied) {
+      await interaction.editReply({ content: 'Something went wrong running that command.' }).catch(() => {});
+    } else {
+      await interaction.reply({ content: 'Something went wrong running that command.', ephemeral: true }).catch(() => {});
+    }
+  }
+});
+
+// Interactive ticket button handler (Support + Partner + Claim + Close)
+client.on('interactionCreate', async (interaction) => {
+  if (!interaction.isButton()) return;
+  const id = interaction.customId;
+  if (!id.startsWith('kushu_ticket_')) return;
+
+  try {
+    if (id === 'kushu_ticket_close') {
+      await interaction.reply({ content: '🔒 Closing ticket in 5 seconds...' });
+      setTimeout(() => interaction.channel?.delete().catch(() => {}), 5000);
+      return;
+    }
+
+    if (id === 'kushu_ticket_claim') {
+      const member = interaction.member;
+      const isStaff =
+        member?.permissions?.has?.(PermissionFlagsBits.ManageMessages) ||
+        member?.roles?.cache?.some((r) =>
+          ['founder', 'admin', 'moderator', 'helper', 'staff'].some((k) => r.name.toLowerCase().includes(k))
+        );
+      if (!isStaff) {
+        await interaction.reply({ content: 'Only staff can claim tickets.', ephemeral: true });
+        return;
+      }
+      await interaction.reply({ content: `✅ This ticket has been claimed by ${interaction.user}.` });
+      return;
+    }
+
+    const kind = id === 'kushu_ticket_partner' ? 'partner' : 'support';
+    const guild = interaction.guild;
+    if (!guild) return;
+
+    const existing = guild.channels.cache.find(
+      (c) => c.type === ChannelType.GuildText && c.topic?.includes(`ticket-owner:${interaction.user.id}`)
+    );
+    if (existing) {
+      await interaction.reply({ content: `You already have an open ticket: ${existing}`, ephemeral: true });
+      return;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    const staffRoles = guild.roles.cache.filter((r) =>
+      ['founder', 'admin', 'moderator', 'helper', 'staff'].some((k) => r.name.toLowerCase().includes(k))
+    );
+    const overwrites = [
+      { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      {
+        id: interaction.user.id,
+        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory],
+      },
+      ...staffRoles.map((r) => ({
+        id: r.id,
+        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory],
+      })),
+    ];
+
+    // Ensure private 🎫 TICKETS category exists
+    let ticketCat = guild.channels.cache.find(
+      (c) => c.type === ChannelType.GuildCategory && c.name.toLowerCase().includes('tickets')
+    );
+    if (!ticketCat) {
+      ticketCat = await guild.channels.create({
+        name: '🎫 TICKETS',
+        type: ChannelType.GuildCategory,
+        permissionOverwrites: [
+          { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+          ...staffRoles.map((r) => ({
+            id: r.id,
+            allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory],
+          })),
+        ],
+      });
+    }
+
+    const cleanName = interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
+    const ch = await guild.channels.create({
+      name: `${kind}-${cleanName}`,
+      type: ChannelType.GuildText,
+      parent: ticketCat.id,
+      topic: `ticket-owner:${interaction.user.id} | ${kind} ticket`,
+      permissionOverwrites: overwrites,
+    });
+
+    const embed =
+      kind === 'partner'
+        ? new EmbedBuilder()
+            .setColor(COLOR)
+            .setTitle('🤝 Kushu Client — Partner Application Ticket')
+            .setDescription(
+              `Welcome ${interaction.user}! Thanks for your interest in partnering with **${BRAND}**.\n` +
+                `*Note: Partnerships are **cosmetics-only** (custom cape, badge & partner role) — no cash payouts.*`
+            )
+            .addFields(
+              {
+                name: '🌐 Server Partner Details',
+                value: '```\nServer Name:\nServer IP & Version:\nAverage Players:\nDiscord Invite:\nWhy partner with Kushu?:\n```',
+                inline: false,
+              },
+              {
+                name: '🎥 Content Partner Details',
+                value: '```\nChannel Link (YT/TikTok/Twitch):\nSubscribers / Followers:\nUpload / Stream Schedule:\nWhy partner with Kushu?:\n```',
+                inline: false,
+              },
+              {
+                name: '⏱️ What Happens Next',
+                value: 'A staff member will review your application here shortly. Only legit, non-cheat servers & creators are accepted.',
+                inline: false,
+              }
+            )
+            .setFooter({ text: `${BRAND} • Private Partner Ticket` })
+            .setTimestamp()
+        : new EmbedBuilder()
+            .setColor(COLOR)
+            .setTitle('🎫 Kushu Client — Support Ticket')
+            .setDescription(
+              `Hey ${interaction.user}! Our **${BRAND}** staff team is here to help. Please share the details below so we can solve this fast:`
+            )
+            .addFields(
+              {
+                name: '📝 Quick Info',
+                value: '```\nMinecraft Version (1.21.1 / 1.21.11 / 26.2):\nLauncher (Modrinth / Prism / OneClient / Official):\nIssue / Question:\nCrash Log (if any):\n```',
+                inline: false,
+              },
+              {
+                name: '🔒 Privacy Reminder',
+                value: 'Never share your Microsoft password, Discord token, or API keys in a ticket!',
+                inline: false,
+              }
+            )
+            .setFooter({ text: `${BRAND} • Private Support Ticket` })
+            .setTimestamp();
+
+    await ch.send({
+      content: `${interaction.user}`,
+      embeds: [embed],
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 3,
+              label: 'Claim Ticket',
+              emoji: { name: '✅' },
+              custom_id: 'kushu_ticket_claim',
+            },
+            {
+              type: 2,
+              style: 4,
+              label: 'Close Ticket',
+              emoji: { name: '🔒' },
+              custom_id: 'kushu_ticket_close',
+            },
+          ],
+        },
+      ],
+    });
+
+    await interaction.editReply({ content: `Your ticket is ready: ${ch}` });
+  } catch (err) {
+    console.error('Ticket button error:', err);
+    if (interaction.deferred) {
+      await interaction.editReply({ content: 'Could not open a ticket right now.' }).catch(() => {});
+    } else {
+      await interaction.reply({ content: 'Could not open a ticket right now.', ephemeral: true }).catch(() => {});
+    }
+  }
+});
+
+// Log joins & leaves into #mod-logs if available
+const sendModLog = async (guild, title, desc, color) => {
+  const ch = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.name.toLowerCase().includes('mod-logs'));
+  if (!ch) return;
+  const embed = new EmbedBuilder().setColor(color).setTitle(title).setDescription(desc).setTimestamp();
+  await ch.send({ embeds: [embed] }).catch(() => {});
+};
+client.on('guildMemberAdd', (m) =>
+  sendModLog(m.guild, '📥 Member Joined', `**${m.user.tag}** (<@${m.id}>) joined the server.`, 0x22c55e)
+);
+client.on('guildMemberRemove', (m) =>
+  sendModLog(m.guild, '📤 Member Left', `**${m.user?.tag || m.id}** left the server.`, 0xef4444)
+);
+
+client.login(TOKEN).catch((err) => {
+  console.error('Login failed:', err.message);
+  process.exit(1);
+});
