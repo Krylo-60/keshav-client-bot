@@ -27,7 +27,8 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x00e5ff;
+const BOT_VERSION = '1.2.0';
+const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 async function fetchJson(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
@@ -71,7 +72,7 @@ async function refreshPresence() {
 }
 
 client.once('clientReady', async () => {
-  console.log(`Logged in as ${client.user.tag} (brand: ${BRAND})`);
+  console.log(`Logged in as ${client.user.tag} (brand: ${BRAND} | version: ${BOT_VERSION})`);
   console.log(`Guilds connected: ${client.guilds.cache.size}`);
   for (const g of client.guilds.cache.values()) {
     console.log(`  - ${g.name} (${g.id})`);
@@ -142,22 +143,22 @@ client.on('interactionCreate', async (interaction) => {
     if (interaction.commandName === 'link') {
       const code = interaction.options.getString('code', true).trim();
       if (!/^\d{6}$/.test(code)) {
-        await interaction.reply({ content: 'Please enter a valid 6-digit code.', ephemeral: true });
+        await interaction.reply({ content: 'Please enter a valid 6-digit code.', flags: 64 });
         return;
       }
       await interaction.reply({
         content: `Link code \`${code}\` received! Backend verification will connect right after we turn on the \`/link\` API endpoint.`,
-        ephemeral: true,
+        flags: 64,
       });
       return;
     }
 
     if (interaction.commandName === 'setup-server') {
       if (!interaction.guild) {
-        await interaction.reply({ content: 'Run this inside a Discord server.', ephemeral: true });
+        await interaction.reply({ content: 'Run this inside a Discord server.', flags: 64 });
         return;
       }
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: 64 });
       const guild = interaction.guild;
 
       // Create starter roles if missing
@@ -240,7 +241,7 @@ client.on('interactionCreate', async (interaction) => {
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply({ content: 'Something went wrong running that command.' }).catch(() => {});
     } else {
-      await interaction.reply({ content: 'Something went wrong running that command.', ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: 'Something went wrong running that command.', flags: 64 }).catch(() => {});
     }
   }
 });
@@ -266,7 +267,7 @@ client.on('interactionCreate', async (interaction) => {
           ['founder', 'admin', 'moderator', 'helper', 'staff'].some((k) => r.name.toLowerCase().includes(k))
         );
       if (!isStaff) {
-        await interaction.reply({ content: 'Only staff can claim tickets.', ephemeral: true });
+        await interaction.reply({ content: 'Only staff can claim tickets.', flags: 64 });
         return;
       }
       await interaction.reply({ content: `✅ This ticket has been claimed by ${interaction.user}.` });
@@ -281,11 +282,11 @@ client.on('interactionCreate', async (interaction) => {
       (c) => c.type === ChannelType.GuildText && c.topic?.includes(`ticket-owner:${interaction.user.id}`)
     );
     if (existing) {
-      await interaction.reply({ content: `You already have an open ticket: ${existing}`, ephemeral: true });
+      await interaction.reply({ content: `You already have an open ticket: ${existing}`, flags: 64 });
       return;
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: 64 });
     const staffRoles = guild.roles.cache.filter((r) =>
       ['founder', 'admin', 'moderator', 'helper', 'staff'].some((k) => r.name.toLowerCase().includes(k))
     );
@@ -409,7 +410,7 @@ client.on('interactionCreate', async (interaction) => {
     if (interaction.deferred) {
       await interaction.editReply({ content: 'Could not open a ticket right now.' }).catch(() => {});
     } else {
-      await interaction.reply({ content: 'Could not open a ticket right now.', ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: 'Could not open a ticket right now.', flags: 64 }).catch(() => {});
     }
   }
 });
