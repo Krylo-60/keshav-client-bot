@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.8.0';
+const BOT_VERSION = '1.8.1';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -673,21 +673,28 @@ function matchesAny(text, keywords) {
   return false;
 }
 
-// Smart ticket auto-helper (instant answers inside private ticket channels)
-const ticketCooldowns = new Map();
+// Smart ticket auto-helper: ONLY support tickets, skips staff, max once per topic per ticket
+const ticketRepliedTopics = new Map();
 client.on('messageCreate', async (msg) => {
   if (msg.author.bot || !msg.guild) return;
   const topic = msg.channel?.topic || '';
-  if (!topic.includes('ticket-owner:')) return;
+  if (!topic.includes('ticket-owner:') || !topic.includes('support ticket')) return;
 
-  const now = Date.now();
-  const last = ticketCooldowns.get(msg.channel.id) || 0;
-  if (now - last < 20_000) return;
+  // Never interrupt staff members talking in a ticket
+  const isStaff =
+    msg.member?.permissions?.has?.(PermissionFlagsBits.ManageMessages) ||
+    msg.member?.roles?.cache?.some((r) =>
+      ['founder', 'admin', 'moderator', 'helper', 'staff'].some((k) => r.name.toLowerCase().includes(k))
+    );
+  if (isStaff) return;
 
   const text = (msg.content || '').toLowerCase();
+  const seen = ticketRepliedTopics.get(msg.channel.id) || new Set();
+  let matchedTopic = null;
   let replyEmbed = null;
 
-  if (matchesAny(text, ['cosmetics', 'cosmetic', 'cape', 'badge', 'store', 'wings'])) {
+  if (matchesAny(text, ['cosmetics', 'cosmetic', 'cape', 'badge', 'store', 'wings']) && !seen.has('capes')) {
+    matchedTopic = 'capes';
     replyEmbed = new EmbedBuilder()
       .setColor(COLOR)
       .setTitle('✨ Free Founding Beta Cosmetics & Capes')
@@ -713,7 +720,8 @@ client.on('messageCreate', async (msg) => {
         }
       )
       .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
-  } else if (matchesAny(text, ['download', 'modpack', 'mrpack', 'install', 'launcher', 'link'])) {
+  } else if (matchesAny(text, ['download', 'modpack', 'mrpack', 'install', 'launcher', 'link']) && !seen.has('downloads')) {
+    matchedTopic = 'downloads';
     replyEmbed = new EmbedBuilder()
       .setColor(COLOR)
       .setTitle('⬇️ Keshav Client Downloads (v1.3.0)')
@@ -730,7 +738,8 @@ client.on('messageCreate', async (msg) => {
         inline: false,
       })
       .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
-  } else if (matchesAny(text, ['crash', 'error', 'incompatible', 'sodium', 'iris', 'lagging', 'fps'])) {
+  } else if (matchesAny(text, ['crash', 'error', 'incompatible', 'sodium', 'iris', 'lagging', 'fps']) && !seen.has('fix')) {
+    matchedTopic = 'fix';
     replyEmbed = new EmbedBuilder()
       .setColor(0xf59e0b)
       .setTitle('🛠️ Quick Fix Tips (Crash / Compatibility / FPS)')
@@ -740,7 +749,8 @@ client.on('messageCreate', async (msg) => {
           '• Still crashing? Paste the full crash log here and a staff member will check it!'
       )
       .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
-  } else if (matchesAny(text, ['partner', 'collab', 'sponsor', 'creator', 'youtube', 'tiktok'])) {
+  } else if (matchesAny(text, ['partner', 'collab', 'sponsor', 'creator', 'youtube', 'tiktok']) && !seen.has('partner')) {
+    matchedTopic = 'partner';
     replyEmbed = new EmbedBuilder()
       .setColor(COLOR)
       .setTitle('🤝 Partner Program Info')
@@ -751,8 +761,9 @@ client.on('messageCreate', async (msg) => {
       .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
   }
 
-  if (replyEmbed) {
-    ticketCooldowns.set(msg.channel.id, now);
+  if (replyEmbed && matchedTopic) {
+    seen.add(matchedTopic);
+    ticketRepliedTopics.set(msg.channel.id, seen);
     await msg.reply({ embeds: [replyEmbed] }).catch(() => {});
   }
 });
