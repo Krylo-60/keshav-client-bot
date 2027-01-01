@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.6.2';
+const BOT_VERSION = '1.7.0';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -108,7 +108,11 @@ const commands = [
 ].map((c) => c.toJSON());
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds],
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
 });
 
 let presenceIdx = 0;
@@ -557,6 +561,90 @@ client.on('interactionCreate', async (interaction) => {
     } else {
       await interaction.reply({ content: 'Could not open a ticket right now.', flags: 64 }).catch(() => {});
     }
+  }
+});
+
+// Smart ticket auto-helper (instant answers inside private ticket channels)
+const ticketCooldowns = new Map();
+client.on('messageCreate', async (msg) => {
+  if (msg.author.bot || !msg.guild) return;
+  const topic = msg.channel?.topic || '';
+  if (!topic.includes('ticket-owner:')) return;
+
+  const now = Date.now();
+  const last = ticketCooldowns.get(msg.channel.id) || 0;
+  if (now - last < 20_000) return;
+
+  const text = (msg.content || '').toLowerCase();
+  let replyEmbed = null;
+
+  if (/(cosmetic|cousmatic|cape|badge|store|wing)/.test(text)) {
+    replyEmbed = new EmbedBuilder()
+      .setColor(COLOR)
+      .setTitle('✨ Free Founding Beta Cosmetics & Capes')
+      .setDescription(
+        'All **Keshav Client** cosmetics are **100% free** right now! Here is how to equip your HD cape:'
+      )
+      .addFields(
+        {
+          name: '1. Download the Mod',
+          value:
+            'Grab **Keshav Cosmetics** from [GitHub Releases](https://github.com/Krylo-60/KeshavCosmetics/releases) and drop the `.jar` into your `mods/` folder.',
+          inline: false,
+        },
+        {
+          name: '2. Equip In-Game',
+          value: '`/keshav cape electric` • `/keshav cape midnight` • `/keshav cape obsidian` • `/keshav cape none`',
+          inline: false,
+        },
+        {
+          name: '3. Preview & Store',
+          value: '[3D Skin & Cape Preview](https://www.krims-code.net/projects/keshavmc) • [Free Store](https://www.krims-code.net/projects/kushu-store)',
+          inline: false,
+        }
+      )
+      .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
+  } else if (/(download|modpack|mrpack|install|launcher|link)/.test(text)) {
+    replyEmbed = new EmbedBuilder()
+      .setColor(COLOR)
+      .setTitle('⬇️ Keshav Client Downloads (v1.3.0)')
+      .setDescription(
+        'Import any `.mrpack` directly into **Modrinth App**, **Prism Launcher**, or **OneClient** — no extra login needed!\n' +
+          '*(The standalone Keshav Launcher desktop app is still in development.)*'
+      )
+      .addFields({
+        name: 'Official Links',
+        value:
+          '[Download Page](https://www.krims-code.net/projects/kushu-client#downloads) • ' +
+          '[Modpacks v1.3.0](https://github.com/Krylo-60/KeshavClient/releases/tag/v1.3.0) • ' +
+          '[HD Capes](https://github.com/Krylo-60/KeshavCosmetics/releases)',
+        inline: false,
+      })
+      .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
+  } else if (/(crash|error|incompatible|sodium|iris|lag|fps)/.test(text)) {
+    replyEmbed = new EmbedBuilder()
+      .setColor(0xf59e0b)
+      .setTitle('🛠️ Quick Fix Tips (Crash / Compatibility / FPS)')
+      .setDescription(
+        '• **26.2 Iris conflict:** Keep `sodium 0.9.2` + `sodium-extra 0.9.5` (updating Sodium to `0.9.4` conflicts with Iris `1.11.4`).\n' +
+          '• **Low FPS / Integrated Graphics:** Turn off shaders in Video Settings → Shader Packs.\n' +
+          '• Still crashing? Paste the full crash log here and a staff member will check it!'
+      )
+      .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
+  } else if (/(partner|collab|sponsor|creator|youtube|tiktok)/.test(text)) {
+    replyEmbed = new EmbedBuilder()
+      .setColor(COLOR)
+      .setTitle('🤝 Partner Program Info')
+      .setDescription(
+        'Partnerships with **Keshav Client** are **cosmetics-only** (custom cape, badge & Partner role — no cash payouts).\n' +
+          'Drop your **server IP / player count** or **channel link** here and staff will review it shortly!'
+      )
+      .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
+  }
+
+  if (replyEmbed) {
+    ticketCooldowns.set(msg.channel.id, now);
+    await msg.reply({ embeds: [replyEmbed] }).catch(() => {});
   }
 });
 
