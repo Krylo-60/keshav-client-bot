@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.5.0';
+const BOT_VERSION = '1.6.0';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -89,6 +89,18 @@ const commands = [
   new SlashCommandBuilder()
     .setName('cosmetics')
     .setDescription(`View free ${BRAND} Founding Beta HD capes & badges`),
+  new SlashCommandBuilder()
+    .setName('player')
+    .setDescription(`Look up any Minecraft player's UUID, skin & KeshavMC profile`)
+    .addStringOption((opt) =>
+      opt.setName('username').setDescription('Minecraft username').setRequired(true)
+    ),
+  new SlashCommandBuilder()
+    .setName('server')
+    .setDescription(`Check live status, player count & MOTD of any Minecraft server`)
+    .addStringOption((opt) =>
+      opt.setName('ip').setDescription('Server IP or domain (e.g. mc.hypixel.net)').setRequired(true)
+    ),
   new SlashCommandBuilder()
     .setName('setup-server')
     .setDescription(`Build the starter ${BRAND} Discord server layout (roles & channels)`)
@@ -225,6 +237,64 @@ client.on('interactionCreate', async (interaction) => {
         .setFooter({ text: `Keshav Client • Bot v${BOT_VERSION}` })
         .setTimestamp();
       await interaction.reply({ embeds: [embed] });
+      return;
+    }
+
+    if (interaction.commandName === 'player') {
+      const username = interaction.options.getString('username', true).trim();
+      await interaction.deferReply();
+      const data = await fetchJson(`https://playerdb.co/api/player/minecraft/${encodeURIComponent(username)}`).catch(() => null);
+      if (!data?.success || !data.data?.player) {
+        await interaction.editReply({ content: `Player \`${username}\` not found. Check the spelling and try again!` });
+        return;
+      }
+      const p = data.data.player;
+      const uuid = p.id;
+      const rawUuid = p.raw_id || uuid.replace(/-/g, '');
+      const embed = new EmbedBuilder()
+        .setColor(COLOR)
+        .setTitle(`⛏️ ${p.username} — KeshavMC Profile`)
+        .setThumbnail(`https://mc-heads.net/avatar/${uuid}/128`)
+        .setImage(`https://mc-heads.net/body/${uuid}/right`)
+        .addFields(
+          { name: 'UUID', value: `\`${uuid}\``, inline: false },
+          { name: 'Trimmed UUID', value: `\`${rawUuid}\``, inline: false },
+          {
+            name: 'Quick Links',
+            value:
+              `[Preview w/ Keshav Capes](https://www.krims-code.net/projects/keshavmc?player=${encodeURIComponent(p.username)}) • ` +
+              `[Download Skin PNG](https://mc-heads.net/download/${uuid})`,
+            inline: false,
+          }
+        )
+        .setFooter({ text: `KeshavMC • Bot v${BOT_VERSION}` })
+        .setTimestamp();
+      await interaction.editReply({ embeds: [embed] });
+      return;
+    }
+
+    if (interaction.commandName === 'server') {
+      const ip = interaction.options.getString('ip', true).trim();
+      await interaction.deferReply();
+      const d = await fetchJson(`https://api.mcsrvstat.us/3/${encodeURIComponent(ip)}`).catch(() => null);
+      if (!d) {
+        await interaction.editReply({ content: `Could not reach the server status API for \`${ip}\`.` });
+        return;
+      }
+      const online = Boolean(d.online);
+      const motd = Array.isArray(d.motd?.clean) ? d.motd.clean.join('\n').slice(0, 300) : 'No MOTD returned';
+      const embed = new EmbedBuilder()
+        .setColor(online ? 0x22c55e : 0xef4444)
+        .setTitle(`${online ? '🟢' : '🔴'} ${d.hostname || ip}`)
+        .addFields(
+          { name: 'Status', value: online ? '**Online**' : '**Offline**', inline: true },
+          { name: 'Players', value: online ? `**${d.players?.online ?? 0}** / ${d.players?.max ?? 0}` : '0', inline: true },
+          { name: 'Version', value: `\`${d.version || 'n/a'}\``, inline: true },
+          { name: 'MOTD', value: `\`\`\`\n${motd}\n\`\`\``, inline: false }
+        )
+        .setFooter({ text: `KeshavMC • Bot v${BOT_VERSION}` })
+        .setTimestamp();
+      await interaction.editReply({ embeds: [embed] });
       return;
     }
 
