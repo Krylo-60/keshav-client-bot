@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.8.2';
+const BOT_VERSION = '1.8.3';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -234,7 +234,7 @@ client.on('interactionCreate', async (interaction) => {
             value:
               '[26.2 Fabric .jar](https://github.com/Krylo-60/KushuCosmetics/releases/download/v1.1.0/kushucosmetics-1.1.0.26.2.jar) • ' +
               '[1.21.1 Fabric .jar](https://github.com/Krylo-60/KushuCosmetics/releases/download/v1.0.0/kushucosmetics-1.0.0.1.21.1.jar) • ' +
-              '[Free Store](https://www.krims-code.net/projects/kushu-store)',
+              '[Free Store](https://www.krims-code.net/projects/keshav-store)',
             inline: false,
           }
         )
@@ -423,7 +423,7 @@ client.on('interactionCreate', async (interaction) => {
             },
             {
               name: '3. Preview & Store',
-              value: '[3D Skin & Cape Preview](https://www.krims-code.net/projects/keshavmc) • [Free Store](https://www.krims-code.net/projects/kushu-store)',
+              value: '[3D Skin & Cape Preview](https://www.krims-code.net/projects/keshavmc) • [Free Store](https://www.krims-code.net/projects/keshav-store)',
               inline: false,
             }
           )
@@ -439,7 +439,7 @@ client.on('interactionCreate', async (interaction) => {
           .addFields({
             name: 'Official Links',
             value:
-              '[Download Page](https://www.krims-code.net/projects/kushu-client#downloads) • ' +
+              '[Download Page](https://www.krims-code.net/projects/keshav-client#downloads) • ' +
               '[Modpacks v1.3.0](https://github.com/Krylo-60/KeshavClient/releases/tag/v1.3.0) • ' +
               '[HD Capes](https://github.com/Krylo-60/KeshavCosmetics/releases)',
             inline: false,
@@ -725,7 +725,7 @@ client.on('messageCreate', async (msg) => {
         },
         {
           name: '3. Preview & Store',
-          value: '[3D Skin & Cape Preview](https://www.krims-code.net/projects/keshavmc) • [Free Store](https://www.krims-code.net/projects/kushu-store)',
+          value: '[3D Skin & Cape Preview](https://www.krims-code.net/projects/keshavmc) • [Free Store](https://www.krims-code.net/projects/keshav-store)',
           inline: false,
         }
       )
@@ -742,7 +742,7 @@ client.on('messageCreate', async (msg) => {
       .addFields({
         name: 'Official Links',
         value:
-          '[Download Page](https://www.krims-code.net/projects/kushu-client#downloads) • ' +
+          '[Download Page](https://www.krims-code.net/projects/keshav-client#downloads) • ' +
           '[Modpacks v1.3.0](https://github.com/Krylo-60/KeshavClient/releases/tag/v1.3.0) • ' +
           '[HD Capes](https://github.com/Krylo-60/KeshavCosmetics/releases)',
         inline: false,
