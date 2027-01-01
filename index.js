@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.7.1';
+const BOT_VERSION = '1.8.0';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -402,6 +402,75 @@ client.on('interactionCreate', async (interaction) => {
   if (!id.startsWith('kushu_ticket_')) return;
 
   try {
+    if (id.startsWith('kushu_ticket_help_')) {
+      const topic = id.replace('kushu_ticket_help_', '');
+      let helpEmbed = null;
+      if (topic === 'capes') {
+        helpEmbed = new EmbedBuilder()
+          .setColor(COLOR)
+          .setTitle('✨ Free Founding Beta Cosmetics & Capes')
+          .setDescription('All **Keshav Client** HD capes are **100% free** right now!')
+          .addFields(
+            {
+              name: '1. Download Keshav Cosmetics',
+              value: '[GitHub Releases](https://github.com/Krylo-60/KeshavCosmetics/releases) — drop the `.jar` into your `mods/` folder.',
+              inline: false,
+            },
+            {
+              name: '2. Equip In-Game',
+              value: '`/keshav cape electric` • `/keshav cape midnight` • `/keshav cape obsidian` • `/keshav cape none`',
+              inline: false,
+            },
+            {
+              name: '3. Preview & Store',
+              value: '[3D Skin & Cape Preview](https://www.krims-code.net/projects/keshavmc) • [Free Store](https://www.krims-code.net/projects/kushu-store)',
+              inline: false,
+            }
+          )
+          .setFooter({ text: `Keshav Helper • Bot v${BOT_VERSION}` });
+      } else if (topic === 'downloads') {
+        helpEmbed = new EmbedBuilder()
+          .setColor(COLOR)
+          .setTitle('⬇️ Keshav Client Downloads (v1.3.0)')
+          .setDescription(
+            'Import any `.mrpack` into **Modrinth App**, **Prism Launcher**, or **OneClient** — no extra login needed!\n' +
+              '*(Standalone Keshav Launcher desktop app is coming soon.)*'
+          )
+          .addFields({
+            name: 'Official Links',
+            value:
+              '[Download Page](https://www.krims-code.net/projects/kushu-client#downloads) • ' +
+              '[Modpacks v1.3.0](https://github.com/Krylo-60/KeshavClient/releases/tag/v1.3.0) • ' +
+              '[HD Capes](https://github.com/Krylo-60/KeshavCosmetics/releases)',
+            inline: false,
+          })
+          .setFooter({ text: `Keshav Helper • Bot v${BOT_VERSION}` });
+      } else if (topic === 'fix') {
+        helpEmbed = new EmbedBuilder()
+          .setColor(0xf59e0b)
+          .setTitle('🛠️ Quick Fix Tips (Crash / Compatibility / FPS)')
+          .setDescription(
+            '• **26.2 Iris conflict:** Keep `sodium 0.9.2` + `sodium-extra 0.9.5` (updating Sodium to `0.9.4` conflicts with Iris `1.11.4`).\n' +
+              '• **Low FPS / Integrated Graphics:** Turn off shaders in Video Settings → Shader Packs.\n' +
+              '• Still crashing? Paste your crash log below and staff will check it!'
+          )
+          .setFooter({ text: `Keshav Helper • Bot v${BOT_VERSION}` });
+      } else if (topic === 'partner') {
+        helpEmbed = new EmbedBuilder()
+          .setColor(COLOR)
+          .setTitle('🤝 Partner Program Info')
+          .setDescription(
+            'Partnerships with **Keshav Client** are **cosmetics-only** (custom cape, badge & Partner role — no cash payouts).\n' +
+              'Drop your **server IP / player count** or **channel link** below and staff will review it!'
+          )
+          .setFooter({ text: `Keshav Helper • Bot v${BOT_VERSION}` });
+      }
+      if (helpEmbed) {
+        await interaction.reply({ embeds: [helpEmbed], flags: 64 });
+      }
+      return;
+    }
+
     if (id === 'kushu_ticket_close') {
       await interaction.reply({ content: '🔒 Closing ticket in 5 seconds...' });
       setTimeout(() => interaction.channel?.delete().catch(() => {}), 5000);
@@ -510,12 +579,12 @@ client.on('interactionCreate', async (interaction) => {
             .setColor(COLOR)
             .setTitle('🎫 Keshav Client — Support Ticket')
             .setDescription(
-              `Hey ${interaction.user}! Our **${BRAND}** staff team is here to help. Please share the details below so we can solve this fast:`
+              `Hey ${interaction.user}! Tap a quick-help button below for an **instant answer** — or describe your issue below and our **${BRAND}** staff team will help you out.`
             )
             .addFields(
               {
-                name: '📝 Quick Info',
-                value: '```\nMinecraft Version (1.21.1 / 1.21.11 / 26.2):\nLauncher (Modrinth / Prism / OneClient / Official):\nIssue / Question:\nCrash Log (if any):\n```',
+                name: '💡 Need Custom Help?',
+                value: 'Share your **MC version** (`1.21.1` / `1.21.11` / `26.2`), **launcher**, and any **crash log** below.',
                 inline: false,
               },
               {
@@ -531,6 +600,19 @@ client.on('interactionCreate', async (interaction) => {
       content: `${interaction.user}`,
       embeds: [embed],
       components: [
+        ...(kind === 'support'
+          ? [
+              {
+                type: 1,
+                components: [
+                  { type: 2, style: 1, label: 'Free Capes', emoji: { name: '✨' }, custom_id: 'kushu_ticket_help_capes' },
+                  { type: 2, style: 1, label: 'Downloads', emoji: { name: '⬇️' }, custom_id: 'kushu_ticket_help_downloads' },
+                  { type: 2, style: 2, label: 'Crash / FPS Fix', emoji: { name: '🛠️' }, custom_id: 'kushu_ticket_help_fix' },
+                  { type: 2, style: 2, label: 'Partner Info', emoji: { name: '🤝' }, custom_id: 'kushu_ticket_help_partner' },
+                ],
+              },
+            ]
+          : []),
         {
           type: 1,
           components: [
