@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.6.0';
+const BOT_VERSION = '1.6.1';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -254,8 +254,8 @@ client.on('interactionCreate', async (interaction) => {
       const embed = new EmbedBuilder()
         .setColor(COLOR)
         .setTitle(`⛏️ ${p.username} — KeshavMC Profile`)
-        .setThumbnail(`https://mc-heads.net/avatar/${uuid}/128`)
-        .setImage(`https://mc-heads.net/body/${uuid}/right`)
+        .setThumbnail(`https://vzge.me/face/128/${rawUuid}`)
+        .setImage(`https://vzge.me/full/384/${rawUuid}`)
         .addFields(
           { name: 'UUID', value: `\`${uuid}\``, inline: false },
           { name: 'Trimmed UUID', value: `\`${rawUuid}\``, inline: false },
@@ -263,7 +263,7 @@ client.on('interactionCreate', async (interaction) => {
             name: 'Quick Links',
             value:
               `[Preview w/ Keshav Capes](https://www.krims-code.net/projects/keshavmc?player=${encodeURIComponent(p.username)}) • ` +
-              `[Download Skin PNG](https://mc-heads.net/download/${uuid})`,
+              `[Download Skin PNG](https://vzge.me/skin/${rawUuid})`,
             inline: false,
           }
         )
