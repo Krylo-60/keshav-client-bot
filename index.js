@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.8.1';
+const BOT_VERSION = '1.8.2';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -596,8 +596,18 @@ client.on('interactionCreate', async (interaction) => {
             .setFooter({ text: `${BRAND} • Private Support Ticket` })
             .setTimestamp();
 
+    const pingRole =
+      staffRoles.find((r) => r.name.toLowerCase().includes('staff')) ||
+      staffRoles.find((r) => r.name.toLowerCase().includes('admin')) ||
+      staffRoles.find((r) => r.name.toLowerCase().includes('founder'));
+    const staffPing = pingRole ? ` <@&${pingRole.id}>` : '';
+
     await ch.send({
-      content: `${interaction.user}`,
+      content: `${interaction.user}${staffPing}`,
+      allowedMentions: {
+        users: [interaction.user.id],
+        roles: pingRole ? [pingRole.id] : [],
+      },
       embeds: [embed],
       components: [
         ...(kind === 'support'
