@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.7.0';
+const BOT_VERSION = '1.7.1';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -564,6 +564,33 @@ client.on('interactionCreate', async (interaction) => {
   }
 });
 
+// Tiny zero-dependency fuzzy typo matcher (Levenshtein distance)
+function editDist(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    }
+  }
+  return dp[a.length][b.length];
+}
+function matchesAny(text, keywords) {
+  const words = text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  for (const kw of keywords) {
+    if (text.includes(kw)) return true;
+    const maxErr = kw.length <= 4 ? 1 : kw.length <= 7 ? 2 : 3;
+    for (const w of words) {
+      if (Math.abs(w.length - kw.length) <= maxErr && editDist(w, kw) <= maxErr) return true;
+    }
+  }
+  return false;
+}
+
 // Smart ticket auto-helper (instant answers inside private ticket channels)
 const ticketCooldowns = new Map();
 client.on('messageCreate', async (msg) => {
@@ -578,7 +605,7 @@ client.on('messageCreate', async (msg) => {
   const text = (msg.content || '').toLowerCase();
   let replyEmbed = null;
 
-  if (/(cosmetic|cousmatic|cape|badge|store|wing)/.test(text)) {
+  if (matchesAny(text, ['cosmetics', 'cosmetic', 'cape', 'badge', 'store', 'wings'])) {
     replyEmbed = new EmbedBuilder()
       .setColor(COLOR)
       .setTitle('✨ Free Founding Beta Cosmetics & Capes')
@@ -604,7 +631,7 @@ client.on('messageCreate', async (msg) => {
         }
       )
       .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
-  } else if (/(download|modpack|mrpack|install|launcher|link)/.test(text)) {
+  } else if (matchesAny(text, ['download', 'modpack', 'mrpack', 'install', 'launcher', 'link'])) {
     replyEmbed = new EmbedBuilder()
       .setColor(COLOR)
       .setTitle('⬇️ Keshav Client Downloads (v1.3.0)')
@@ -621,7 +648,7 @@ client.on('messageCreate', async (msg) => {
         inline: false,
       })
       .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
-  } else if (/(crash|error|incompatible|sodium|iris|lag|fps)/.test(text)) {
+  } else if (matchesAny(text, ['crash', 'error', 'incompatible', 'sodium', 'iris', 'lagging', 'fps'])) {
     replyEmbed = new EmbedBuilder()
       .setColor(0xf59e0b)
       .setTitle('🛠️ Quick Fix Tips (Crash / Compatibility / FPS)')
@@ -631,7 +658,7 @@ client.on('messageCreate', async (msg) => {
           '• Still crashing? Paste the full crash log here and a staff member will check it!'
       )
       .setFooter({ text: 'Keshav Helper • Staff will still reply if you need more help!' });
-  } else if (/(partner|collab|sponsor|creator|youtube|tiktok)/.test(text)) {
+  } else if (matchesAny(text, ['partner', 'collab', 'sponsor', 'creator', 'youtube', 'tiktok'])) {
     replyEmbed = new EmbedBuilder()
       .setColor(COLOR)
       .setTitle('🤝 Partner Program Info')
