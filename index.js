@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.6.1';
+const BOT_VERSION = '1.6.2';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -219,10 +219,10 @@ client.on('interactionCreate', async (interaction) => {
           {
             name: 'Capes Included',
             value:
-              '• **Electric Keshav Cape** — `/kushu cape electric`\n' +
-              '• **Midnight Spark Cape** — `/kushu cape midnight`\n' +
-              '• **Obsidian K Cape** — `/kushu cape obsidian`\n' +
-              '• **Default Cape** — `/kushu cape none`',
+              '• **Electric Keshav Cape** — `/keshav cape electric`\n' +
+              '• **Midnight Spark Cape** — `/keshav cape midnight`\n' +
+              '• **Obsidian K Cape** — `/keshav cape obsidian`\n' +
+              '• **Default Cape** — `/keshav cape none`',
             inline: false,
           },
           {
