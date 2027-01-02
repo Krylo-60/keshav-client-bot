@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.8.3';
+const BOT_VERSION = '1.9.0';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -102,6 +102,24 @@ const commands = [
       opt.setName('ip').setDescription('Server IP or domain (e.g. mc.hypixel.net)').setRequired(true)
     ),
   new SlashCommandBuilder()
+    .setName('rank')
+    .setDescription(`Check your XP, level & rank in ${BRAND}`)
+    .addUserOption((opt) =>
+      opt.setName('user').setDescription('Member to check').setRequired(false)
+    ),
+  new SlashCommandBuilder()
+    .setName('leaderboard')
+    .setDescription(`Show top 10 most active members in ${BRAND}`),
+  new SlashCommandBuilder()
+    .setName('uwu')
+    .setDescription('Send a fun uwu-ified webhook message (shows APP badge!)')
+    .addStringOption((opt) =>
+      opt.setName('text').setDescription('Message to uwu-ify').setRequired(true).setMaxLength(300)
+    )
+    .addUserOption((opt) =>
+      opt.setName('user').setDescription('Optional user avatar/name to use').setRequired(false)
+    ),
+  new SlashCommandBuilder()
     .setName('setup-server')
     .setDescription(`Build the starter ${BRAND} Discord server layout (roles & channels)`)
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
@@ -110,10 +128,41 @@ const commands = [
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ],
 });
+
+// Simple persistent XP/level store (saved to ./levels.json)
+const LEVELS_FILE = './levels.json';
+let xpData = {};
+try {
+  if (fs.existsSync(LEVELS_FILE)) xpData = JSON.parse(fs.readFileSync(LEVELS_FILE, 'utf8'));
+} catch {
+  xpData = {};
+}
+const saveXp = () => {
+  try {
+    fs.writeFileSync(LEVELS_FILE, JSON.stringify(xpData, null, 2), 'utf8');
+  } catch {}
+};
+const levelFromXp = (xp) => Math.floor(0.1 * Math.sqrt(Math.max(0, xp)));
+const xpCooldowns = new Map();
+
+function uwuify(text) {
+  const faces = ['uwu', 'owo', '>w<', '^w^', 'nya~', ':3'];
+  let out = text
+    .replace(/@(everyone|here)/gi, '[ping]')
+    .replace(/<@&?\d+>/g, '[ping]')
+    .replace(/[rl]/g, 'w')
+    .replace(/[RL]/g, 'W')
+    .replace(/n([aeiou])/g, 'ny$1')
+    .replace(/N([aeiou])/g, 'Ny$1')
+    .replace(/ove/gi, 'uv');
+  const face = faces[Math.floor(Math.random() * faces.length)];
+  return `${out} ${face}`;
+}
 
 let presenceIdx = 0;
 async function refreshPresence() {
@@ -299,6 +348,75 @@ client.on('interactionCreate', async (interaction) => {
         .setFooter({ text: `KeshavMC • Bot v${BOT_VERSION}` })
         .setTimestamp();
       await interaction.editReply({ embeds: [embed] });
+      return;
+    }
+
+    if (interaction.commandName === 'rank') {
+      const target = interaction.options.getUser('user') || interaction.user;
+      const gKey = interaction.guildId || 'global';
+      const board = Object.entries(xpData[gKey] || {})
+        .map(([id, xp]) => ({ id, xp }))
+        .sort((a, b) => b.xp - a.xp);
+      const idx = board.findIndex((x) => x.id === target.id);
+      const xp = xpData[gKey]?.[target.id] || 0;
+      const lvl = levelFromXp(xp);
+      const nextXp = Math.pow((lvl + 1) * 10, 2);
+      const embed = new EmbedBuilder()
+        .setColor(COLOR)
+        .setTitle(`🏆 ${target.username} — Rank Card`)
+        .setThumbnail(target.displayAvatarURL({ size: 128 }))
+        .addFields(
+          { name: 'Rank', value: idx >= 0 ? `**#${idx + 1}**` : 'Unranked', inline: true },
+          { name: 'Level', value: `**${lvl}**`, inline: true },
+          { name: 'XP', value: `**${xp}** / ${nextXp}`, inline: true }
+        )
+        .setFooter({ text: `${BRAND} • Level 5: Active Player • Level 10: Veteran` });
+      await interaction.reply({ embeds: [embed] });
+      return;
+    }
+
+    if (interaction.commandName === 'leaderboard') {
+      const gKey = interaction.guildId || 'global';
+      const top = Object.entries(xpData[gKey] || {})
+        .map(([id, xp]) => ({ id, xp }))
+        .sort((a, b) => b.xp - a.xp)
+        .slice(0, 10);
+      const desc = top.length
+        ? top.map((x, i) => `**${i + 1}.** <@${x.id}> — Level **${levelFromXp(x.xp)}** (\`${x.xp} XP\`)`).join('\n')
+        : 'No XP recorded yet — start chatting in `#general`!';
+      const embed = new EmbedBuilder()
+        .setColor(COLOR)
+        .setTitle(`📊 ${BRAND} — Top Active Members`)
+        .setDescription(desc)
+        .setFooter({ text: `${BRAND} • Bot v${BOT_VERSION}` });
+      await interaction.reply({ embeds: [embed] });
+      return;
+    }
+
+    if (interaction.commandName === 'uwu') {
+      if (!interaction.guild || !interaction.channel?.fetchWebhooks) {
+        await interaction.reply({ content: 'Run this inside a server text channel!', flags: 64 });
+        return;
+      }
+      const rawText = interaction.options.getString('text', true);
+      const targetUser = interaction.options.getUser('user') || interaction.user;
+      const targetMember = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+      await interaction.deferReply({ flags: 64 });
+      const hooks = await interaction.channel.fetchWebhooks();
+      let hook = hooks.find((h) => h.name === 'Keshav Webhook' && h.owner?.id === client.user.id);
+      if (!hook) {
+        hook = await interaction.channel.createWebhook({
+          name: 'Keshav Webhook',
+          avatar: client.user.displayAvatarURL(),
+        });
+      }
+      await hook.send({
+        content: uwuify(rawText),
+        username: targetMember?.displayName || targetUser.username,
+        avatarURL: targetUser.displayAvatarURL({ extension: 'png', size: 256 }),
+        allowedMentions: { parse: [] },
+      });
+      await interaction.editReply({ content: 'Sent uwu webhook message! >w<' });
       return;
     }
 
@@ -778,16 +896,82 @@ client.on('messageCreate', async (msg) => {
   }
 });
 
-// Log joins & leaves into #mod-logs if available
+// Auto-vote reactions in #suggestions + XP leveling with auto-roles
+client.on('messageCreate', async (msg) => {
+  if (msg.author.bot || !msg.guild) return;
+
+  // 1. Auto-vote 👍 / 👎 on every message in #suggestions
+  const chName = (msg.channel?.name || '').toLowerCase();
+  if (chName.includes('suggestions')) {
+    await msg.react('👍').catch(() => {});
+    await msg.react('👎').catch(() => {});
+  }
+
+  // 2. XP leveling (30s cooldown per user, skips tickets)
+  if ((msg.channel?.topic || '').includes('ticket-owner:')) return;
+  const cdKey = `${msg.guild.id}:${msg.author.id}`;
+  const now = Date.now();
+  if (now - (xpCooldowns.get(cdKey) || 0) < 30_000) return;
+  xpCooldowns.set(cdKey, now);
+
+  if (!xpData[msg.guild.id]) xpData[msg.guild.id] = {};
+  const prevXp = xpData[msg.guild.id][msg.author.id] || 0;
+  const prevLvl = levelFromXp(prevXp);
+  const gain = 15 + Math.floor(Math.random() * 11);
+  const nextXp = prevXp + gain;
+  const nextLvl = levelFromXp(nextXp);
+  xpData[msg.guild.id][msg.author.id] = nextXp;
+  saveXp();
+
+  if (nextLvl > prevLvl) {
+    let bonus = '';
+    if (nextLvl >= 5) {
+      const r5 = msg.guild.roles.cache.find((r) => r.name.toLowerCase().includes('active player'));
+      if (r5 && !msg.member?.roles.cache.has(r5.id)) {
+        await msg.member?.roles.add(r5).catch(() => {});
+        bonus = ` You unlocked **${r5.name}**!`;
+      }
+    }
+    if (nextLvl >= 10) {
+      const r10 = msg.guild.roles.cache.find((r) => r.name.toLowerCase().includes('veteran'));
+      if (r10 && !msg.member?.roles.cache.has(r10.id)) {
+        await msg.member?.roles.add(r10).catch(() => {});
+        bonus = ` You unlocked **${r10.name}**!`;
+      }
+    }
+    await msg.channel
+      .send({ content: `🎉 GG ${msg.author}! You reached **Level ${nextLvl}** (\`${nextXp} XP\`).${bonus}` })
+      .catch(() => {});
+  }
+});
+
+// Log joins & leaves into #mod-logs + sleek welcome embed in #general
 const sendModLog = async (guild, title, desc, color) => {
   const ch = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.name.toLowerCase().includes('mod-logs'));
   if (!ch) return;
   const embed = new EmbedBuilder().setColor(color).setTitle(title).setDescription(desc).setTimestamp();
   await ch.send({ embeds: [embed] }).catch(() => {});
 };
-client.on('guildMemberAdd', (m) =>
-  sendModLog(m.guild, '📥 Member Joined', `**${m.user.tag}** (<@${m.id}>) joined the server.`, 0x22c55e)
-);
+client.on('guildMemberAdd', async (m) => {
+  sendModLog(m.guild, '📥 Member Joined', `**${m.user.tag}** (<@${m.id}>) joined the server.`, 0x22c55e);
+  const general = m.guild.channels.cache.find(
+    (c) => c.type === ChannelType.GuildText && c.name.toLowerCase().includes('general')
+  );
+  if (!general) return;
+  const embed = new EmbedBuilder()
+    .setColor(COLOR)
+    .setTitle(`👋 Welcome to ${BRAND}!`)
+    .setDescription(
+      `Hey ${m}, you're member **#${m.guild.memberCount}**!\n\n` +
+        `• **Downloads:** [Modpacks v1.3.0 & Capes](https://www.krims-code.net/projects/keshav-client)\n` +
+        `• **3D Skin Lookup:** [KeshavMC](https://www.krims-code.net/projects/keshavmc)\n` +
+        `• **Free Store:** [Founding Beta Capes](https://www.krims-code.net/projects/keshav-store)`
+    )
+    .setThumbnail(m.user.displayAvatarURL({ size: 128 }))
+    .setFooter({ text: `${BRAND} • Have fun!` })
+    .setTimestamp();
+  await general.send({ content: `${m}`, embeds: [embed] }).catch(() => {});
+});
 client.on('guildMemberRemove', (m) =>
   sendModLog(m.guild, '📤 Member Left', `**${m.user?.tag || m.id}** left the server.`, 0xef4444)
 );
