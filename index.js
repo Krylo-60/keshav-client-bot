@@ -27,7 +27,7 @@ if (!TOKEN) {
 }
 
 const BRAND = config.brandName;
-const BOT_VERSION = '1.9.0';
+const BOT_VERSION = '1.9.1';
 const COLOR = parseInt(config.accentColor.replace('#', ''), 16) || 0x2563eb;
 
 // Built-in GitHub auto-updater (works for public repo, uses ACCESS_TOKEN if set — never prints secrets)
@@ -203,6 +203,36 @@ client.once('clientReady', async () => {
 
   await refreshPresence();
   setInterval(refreshPresence, 60_000);
+
+  // Keep 📊 SERVER STATS voice channels automatically synced (every 10 min, skips unchanged names)
+  const syncServerStats = async () => {
+    for (const g of client.guilds.cache.values()) {
+      try {
+        const statsCat = g.channels.cache.find(
+          (c) => c.type === ChannelType.GuildCategory && c.name.toLowerCase().includes('server stats')
+        );
+        if (!statsCat) continue;
+        const members = await g.members.fetch().catch(() => g.members.cache);
+        const bots = members.filter((m) => m.user.bot).size;
+        const humans = Math.max(0, members.size - bots);
+        const targets = [
+          ['members:', `👥 Members: ${humans}`],
+          ['bots:', `🤖 Bots: ${bots}`],
+          ['bot:', `⚡ Bot: v${BOT_VERSION}`],
+        ];
+        for (const [needle, desired] of targets) {
+          const ch = g.channels.cache.find(
+            (c) => c.parentId === statsCat.id && c.name.toLowerCase().includes(needle)
+          );
+          if (ch && ch.name !== desired) {
+            await ch.setName(desired).catch(() => {});
+          }
+        }
+      } catch {}
+    }
+  };
+  await syncServerStats();
+  setInterval(syncServerStats, 10 * 60_000);
 });
 
 client.on('interactionCreate', async (interaction) => {
